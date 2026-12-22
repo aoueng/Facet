@@ -442,6 +442,24 @@ enum Hotd0g {
         }
     }
 
+    /// Removes a directory only when it is empty. Returns false (without throwing)
+    /// when the directory still contains files, so unknown content is never deleted.
+    @discardableResult
+    static func removeEmptyDirectory(_ path: String) throws -> Bool {
+        try withTransportLock {
+            let norm = normalizePath(path)
+            let parent = (norm as NSString).deletingLastPathComponent
+            try grant(parent)
+            if rmdir(norm) == 0 { return true }
+            let code = errno
+            switch code {
+            case ENOENT: return true
+            case ENOTEMPTY, EEXIST: return false
+            default:
+                throw Hotd0gError.io(String(cString: strerror(code)) + " (rmdir)")
+            }
+        }
+    }
     /// Grants access to the nearest existing ancestor and creates `path` (including intermediate directories).
     static func ensureDirectory(_ path: String) throws {
         let norm = normalizePath(path)
