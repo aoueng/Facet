@@ -213,8 +213,29 @@ final class ToneStore {
         if !missing.isEmpty {
             throw ToneStoreError.io(missing.joined(separator: ", ") + " " + L("is missing"))
         }
+        removeBackupAfterRestore(log)
+    }
+    /// Called only after every original tone has been written back and verified.
+    /// A cleanup failure is logged, never thrown: the restore itself already succeeded.
+    private func removeBackupAfterRestore(_ log: (String) -> Void) {
+        do {
+            for spec in files {
+                try Hotd0g.remove(inPlaceBackupDir + "/" + spec.name)   // missing files are ignored
+            }
+            if fm.fileExists(atPath: legacyBackupDir.path) {
+                try fm.removeItem(at: legacyBackupDir)                  // so migration can't recreate it
+            }
+            if try Hotd0g.removeEmptyDirectory(inPlaceBackupDir) {
+                log("removed backup folder")
+            } else {
+                log("kept backup folder: it contains files Facet did not create")
+            }
+        } catch {
+            log("backup cleanup skipped: \(error.localizedDescription)")
+        }
     }
 
+    
     func setLocked(_ locked: Bool, log: (String) -> Void) throws {
         for spec in files {
             let present = ((try? Hotd0g.readOptional(spec.systemPath)) ?? nil) != nil
